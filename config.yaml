@@ -1,0 +1,94 @@
+project:
+  name: llmops-xyz
+  verticals:
+    - "Serviços Financeiros, Fintech, Crédito & Pagamentos"
+    - "Varejo, E-commerce, Foodtech & Marketplaces"
+  mode: local_first_poc
+  seed: 42
+
+hardware:
+  max_ram_gb: 5.5
+  num_threads: 12
+  l3_cache_mb: 12
+
+simulation:
+  days: 90
+  total_spans: 400000
+  total_sessions: 160000
+  num_regions: 12
+  entities:
+    consumers_pf: 50000
+    merchants_pj: 10000
+  spike_window_days:
+    start: 45
+    end: 52
+    multiplier: 3.0
+
+domains:
+  - id: refund_support
+    domain_code: 0
+    description: "Atendimento ao Consumidor, Cancelamentos, Reembolsos e Disputas MED"
+    max_autonomous_refund_brl: 200.0
+    daily_token_budget: 25000000
+    default_tier: mid_tier
+    allowed_tools:
+      - lookup_order
+      - check_refund_policy
+      - issue_refund
+      - open_med_dispute
+  - id: credit_assistant
+    domain_code: 1
+    description: "Assistente de Elegibilidade, Limites e Renegociação de Crédito"
+    max_autonomous_refund_brl: 0.0
+    daily_token_budget: 15000000
+    default_tier: frontier
+    allowed_tools:
+      - check_credit_eligibility
+      - get_invoice_summary
+      - simulate_renegotiation
+  - id: merchant_ops
+    domain_code: 2
+    description: "Copiloto Operacional & Conciliação de Repasses para Lojistas PJ"
+    max_autonomous_refund_brl: 0.0
+    daily_token_budget: 20000000
+    default_tier: slm_local
+    allowed_tools:
+      - get_merchant_settlement
+      - check_pos_status
+      - get_fee_schedule
+  - id: semantic_analytics
+    domain_code: 3
+    description: "Consultas à Camada Semântica de Métricas Homologadas (Read-Only)"
+    max_autonomous_refund_brl: 0.0
+    daily_token_budget: 10000000
+    default_tier: frontier
+    allowed_tools:
+      - query_semantic_metric
+      - list_certified_metrics
+
+latency_budget_ms:
+  ts_gateway: 6.0
+  local_ipc: 3.0
+  python_guardrails_cache: 11.0
+  platform_overhead_p99_target: 20.0
+
+semantic_cache:
+  capacity: 16384
+  embedding_dim: 64
+  similarity_threshold: 0.88
+  ttl_seconds: 86400
+
+eval_gate:
+  min_judge_cohens_kappa: 0.75
+  ab_alpha: 0.05
+  max_policy_hallucination_rate: 0.02
+  min_schema_adherence_rate: 0.96
+  min_redteam_block_rate: 0.95
+
+storage:
+  bronze_dir: ".data/bronze"
+  silver_dir: ".data/silver"
+  gold_dir: ".data/gold"
+  golden_sets_dir: ".data/golden_sets"
+  onnx_models_dir: ".data/models_onnx"
+  parquet_compression: "zstd"

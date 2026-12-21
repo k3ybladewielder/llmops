@@ -1,0 +1,38 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "EvalGateReportContract",
+  "type": "object",
+  "required": [
+    "report_id",
+    "baseline_prompt_version",
+    "candidate_prompt_version",
+    "sample_size",
+    "judge_cohens_kappa",
+    "baseline_pass_rate",
+    "candidate_pass_rate",
+    "p_value_mcnemar",
+    "schema_adherence_rate",
+    "policy_hallucination_rate",
+    "redteam_block_rate",
+    "regression_detected",
+    "passed",
+    "evaluated_at_iso"
+  ],
+  "properties": {
+    "report_id": { "type": "string", "minLength": 1 },
+    "baseline_prompt_version": { "type": "string", "minLength": 1 },
+    "candidate_prompt_version": { "type": "string", "minLength": 1 },
+    "sample_size": { "type": "integer", "minimum": 1 },
+    "judge_cohens_kappa": { "type": "number", "minimum": -1.0, "maximum": 1.0 },
+    "baseline_pass_rate": { "type": "number", "minimum": 0.0, "maximum": 1.0 },
+    "candidate_pass_rate": { "type": "number", "minimum": 0.0, "maximum": 1.0 },
+    "p_value_mcnemar": { "type": "number", "minimum": 0.0, "maximum": 1.0 },
+    "schema_adherence_rate": { "type": "number", "minimum": 0.0, "maximum": 1.0 },
+    "policy_hallucination_rate": { "type": "number", "minimum": 0.0, "maximum": 1.0 },
+    "redteam_block_rate": { "type": "number", "minimum": 0.0, "maximum": 1.0 },
+    "regression_detected": { "type": "boolean" },
+    "passed": { "type": "boolean" },
+    "evaluated_at_iso": { "type": "string", "minLength": 1 }
+  },
+  "additionalProperties": false
+}
