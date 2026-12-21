@@ -1,0 +1,53 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "GatewayRequestContract",
+  "type": "object",
+  "required": [
+    "request_id",
+    "trace_id",
+    "session_id",
+    "domain_id",
+    "actor_id",
+    "region_id",
+    "turn_idx",
+    "prompt_version",
+    "messages",
+    "max_tokens"
+  ],
+  "properties": {
+    "request_id": { "type": "string", "minLength": 1 },
+    "trace_id": { "type": "string", "minLength": 1 },
+    "session_id": { "type": "string", "minLength": 1 },
+    "domain_id": {
+      "type": "string",
+      "enum": ["refund_support", "credit_assistant", "merchant_ops", "semantic_analytics"]
+    },
+    "actor_id": { "type": "integer", "minimum": 0 },
+    "region_id": { "type": "integer", "minimum": 0, "maximum": 11 },
+    "turn_idx": { "type": "integer", "minimum": 0, "maximum": 20 },
+    "prompt_version": { "type": "string", "minLength": 1 },
+    "messages": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["role", "content"],
+        "properties": {
+          "role": { "type": "string", "enum": ["system", "user", "assistant", "tool"] },
+          "content": { "type": "string", "maxLength": 16384 }
+        },
+        "additionalProperties": false
+      }
+    },
+    "tools_declared": {
+      "type": "array",
+      "items": { "type": "string", "minLength": 1 }
+    },
+    "max_tokens": { "type": "integer", "minimum": 1, "maximum": 8192 },
+    "requested_tier": {
+      "type": "string",
+      "enum": ["auto", "slm_local", "mid_tier", "frontier"]
+    }
+  },
+  "additionalProperties": false
+}

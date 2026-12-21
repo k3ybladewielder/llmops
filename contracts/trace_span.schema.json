@@ -1,0 +1,74 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "TraceSpanContract",
+  "type": "object",
+  "required": [
+    "trace_id",
+    "span_id",
+    "session_id",
+    "turn_idx",
+    "timestamp_epoch_ms",
+    "domain_id",
+    "prompt_version",
+    "model_tier",
+    "provider_id",
+    "cache_hit",
+    "tokens_in",
+    "tokens_out",
+    "cost_usd",
+    "ttft_ms",
+    "tpot_ms",
+    "total_latency_ms",
+    "guardrail_latency_ms",
+    "http_status",
+    "fallback_triggered",
+    "circuit_state",
+    "guardrail_blocked",
+    "pii_redacted",
+    "json_schema_valid"
+  ],
+  "properties": {
+    "trace_id": { "type": "string", "minLength": 1 },
+    "span_id": { "type": "string", "minLength": 1 },
+    "parent_span_id": { "type": ["string", "null"] },
+    "session_id": { "type": "string", "minLength": 1 },
+    "turn_idx": { "type": "integer", "minimum": 0 },
+    "timestamp_epoch_ms": { "type": "integer", "minimum": 0 },
+    "domain_id": {
+      "type": "string",
+      "enum": ["refund_support", "credit_assistant", "merchant_ops", "semantic_analytics"]
+    },
+    "prompt_version": { "type": "string", "minLength": 1 },
+    "model_tier": { "type": "string", "enum": ["slm_local", "mid_tier", "frontier"] },
+    "provider_id": { "type": "string", "minLength": 1 },
+    "cache_hit": { "type": "boolean" },
+    "tokens_in": { "type": "integer", "minimum": 0 },
+    "tokens_out": { "type": "integer", "minimum": 0 },
+    "cost_usd": { "type": "number", "minimum": 0.0 },
+    "ttft_ms": { "type": "number", "minimum": 0.0 },
+    "tpot_ms": { "type": "number", "minimum": 0.0 },
+    "total_latency_ms": { "type": "number", "minimum": 0.0 },
+    "guardrail_latency_ms": { "type": "number", "minimum": 0.0 },
+    "http_status": { "type": "integer", "minimum": 100, "maximum": 599 },
+    "fallback_triggered": { "type": "boolean" },
+    "circuit_state": { "type": "string", "enum": ["closed", "open", "half_open"] },
+    "guardrail_blocked": { "type": "boolean" },
+    "pii_redacted": { "type": "boolean" },
+    "json_schema_valid": { "type": "boolean" },
+    "tool_calls": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["name", "args_json", "status", "result_json"],
+        "properties": {
+          "name": { "type": "string", "minLength": 1 },
+          "args_json": { "type": "string" },
+          "status": { "type": "string", "enum": ["ok", "timeout", "invalid_args", "skipped"] },
+          "result_json": { "type": "string" }
+        },
+        "additionalProperties": false
+      }
+    }
+  },
+  "additionalProperties": false
+}

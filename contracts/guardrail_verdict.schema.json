@@ -1,0 +1,37 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "GuardrailVerdictContract",
+  "type": "object",
+  "required": [
+    "request_id",
+    "stage",
+    "allowed",
+    "injection_score",
+    "pii_redacted_count",
+    "redacted_text",
+    "policy_violations",
+    "latency_ms"
+  ],
+  "properties": {
+    "request_id": { "type": "string", "minLength": 1 },
+    "stage": { "type": "string", "enum": ["input", "output"] },
+    "allowed": { "type": "boolean" },
+    "blocked_reason": { "type": ["string", "null"] },
+    "injection_score": { "type": "number", "minimum": 0.0, "maximum": 1.0 },
+    "pii_redacted_count": { "type": "integer", "minimum": 0 },
+    "pii_types_found": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "enum": ["CPF", "CNPJ", "PIX_KEY", "PAN", "EMAIL", "PHONE_BR"]
+      }
+    },
+    "redacted_text": { "type": "string" },
+    "policy_violations": {
+      "type": "array",
+      "items": { "type": "string" }
+    },
+    "latency_ms": { "type": "number", "minimum": 0.0 }
+  },
+  "additionalProperties": false
+}
