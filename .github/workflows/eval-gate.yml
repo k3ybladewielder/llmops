@@ -26,6 +26,8 @@ jobs:
       - name: Run CI Eval Gate (v2_optimized must pass, v2_regressed must fail)
         run: |
           uv run llmops-engine generate --total-spans 10000
+          uv run llmops-engine train-guardrail
+          uv run llmops-engine redteam
           uv run llmops-engine eval-gate --baseline v1_baseline --candidate v2_optimized
           if uv run llmops-engine eval-gate --baseline v1_baseline --candidate v2_regressed; then
             echo "ERROR: v2_regressed should have been blocked by eval-gate!"
