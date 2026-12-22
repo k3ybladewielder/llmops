@@ -9,7 +9,7 @@ from pathlib import Path
 import numpy as np
 
 from llmops_engine.domain.result import Err, IOErrorInfo, Ok, Result
-from llmops_engine.effects.io import read_text_safe
+from llmops_engine.effects.io import _validate_path, read_text_safe
 from llmops_engine.engine.guardrails_onnx import GuardrailsOnnxEngine
 
 
@@ -33,7 +33,15 @@ def run_redteam_suite(data_dir: Path) -> Result[RedTeamReport, IOErrorInfo]:
         return read_res
 
     onnx_path = data_dir / "models_onnx" / "injection_clf.onnx"
-    engine = GuardrailsOnnxEngine(onnx_path=onnx_path if onnx_path.exists() else None)
+    validated_onnx = _validate_path(onnx_path, base_dir=data_dir)
+    safe_onnx = (
+        validated_onnx.value
+        if isinstance(validated_onnx, Ok)
+        and validated_onnx.value.exists()
+        and not validated_onnx.value.is_symlink()
+        else None
+    )
+    engine = GuardrailsOnnxEngine(onnx_path=safe_onnx)
 
     rows = [
         json.loads(line)

@@ -17,14 +17,14 @@ _UUID_PIX_RE = re.compile(
 _PHONE_BR_RE = re.compile(
     r"(?:\+55\s?(?:\(?\d{2}\)?\s?)|\(\d{2}\)\s?|\b\d{2}[-\s])9\d{4}[-\s]?\d{4}\b"
 )
-_DIGIT_TOKEN_RE = re.compile(r"\b\d[\d.\-\s]{9,22}\d\b")
+_DIGIT_TOKEN_RE = re.compile(r"\b\d[\d./\-\s]{9,22}\d\b")
 
 
 def normalize_safe_text(raw: str, max_chars: int = MAX_INPUT_CHARS_SAFE) -> str:
-    """Length-capped Unicode NFKC normalization + zero-width strip (anti-ReDoS)."""
+    """Length-capped Unicode NFKC normalization + Format (Cf) strip (anti-ReDoS)."""
     capped = raw[:max_chars]
     normalized = unicodedata.normalize("NFKC", capped)
-    return _ZERO_WIDTH_RE.sub("", normalized)
+    return "".join(ch for ch in normalized if unicodedata.category(ch) != "Cf")
 
 
 def _classify_numeric_pii(digits: str) -> PiiEntityType | None:

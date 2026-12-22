@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import threading
 import zlib
 from dataclasses import dataclass
 
@@ -134,13 +135,27 @@ class SemanticCacheSoA:
         # Cold string payload storage separated from hot arrays
         self._responses: list[str] = [""] * capacity
         self._prompt_map: dict[str, int] = {}
+        self._free_prompt_ids: list[int] = []
         self._write_cursor = 0
         self._active_count = 0
+        self._lock = threading.RLock()
 
     def _get_or_register_prompt_id(self, prompt_version: str) -> int:
         existing = self._prompt_map.get(prompt_version)
         if existing is not None:
             return existing
+        if not self._free_prompt_ids and len(self._prompt_map) >= MAX_PROMPT_IDS:
+            active_ids = set(self.prompt_ids[self.occupied == 1].tolist())
+            stale = [
+                (pv, pid) for pv, pid in self._prompt_map.items() if pid not in active_ids
+            ]
+            for pv, pid in stale:
+                del self._prompt_map[pv]
+                self._free_prompt_ids.append(pid)
+        if self._free_prompt_ids:
+            new_id = self._free_prompt_ids.pop()
+            self._prompt_map[prompt_version] = new_id
+            return new_id
         if len(self._prompt_map) >= MAX_PROMPT_IDS:
             raise ValueError("prompt_version capacity exhausted (uint16 max)")
         new_id = len(self._prompt_map)
@@ -171,22 +186,23 @@ class SemanticCacheSoA:
         scope_key: str = "global",
     ) -> int:
         """Insert a query/response pair into the ring-buffer SoA cache."""
-        prompt_id = self._get_or_register_prompt_id(prompt_version)
-        slot = self._write_cursor
-        self._write_cursor = (self._write_cursor + 1) % self.capacity
-        if self._active_count < self.capacity:
-            self._active_count += 1
+        with self._lock:
+            prompt_id = self._get_or_register_prompt_id(prompt_version)
+            slot = self._write_cursor
+            self._write_cursor = (self._write_cursor + 1) % self.capacity
+            if self._active_count < self.capacity:
+                self._active_count += 1
 
-        vec = text_to_embedding_64d(query_text, dim=self.dim)
-        self.embeddings[slot, :] = vec
-        self.domain_codes[slot] = DOMAIN_CODES[domain_id]
-        self.prompt_ids[slot] = prompt_id
-        self.scope_hashes[slot] = _hash_scope_key(scope_key)
-        self.expires_at_ms[slot] = now_ms + self.ttl_ms
-        self.hit_counts[slot] = 0
-        self.occupied[slot] = 1
-        self._responses[slot] = response_text
-        return slot
+            vec = text_to_embedding_64d(query_text, dim=self.dim)
+            self.embeddings[slot, :] = vec
+            self.domain_codes[slot] = DOMAIN_CODES[domain_id]
+            self.prompt_ids[slot] = prompt_id
+            self.scope_hashes[slot] = _hash_scope_key(scope_key)
+            self.expires_at_ms[slot] = now_ms + self.ttl_ms
+            self.hit_counts[slot] = 0
+            self.occupied[slot] = 1
+            self._responses[slot] = response_text
+            return slot
 
     def lookup(
         self,
@@ -198,35 +214,38 @@ class SemanticCacheSoA:
         scope_key: str = "global",
     ) -> CacheLookupResult:
         """Search hot SoA arrays strictly isolated by (domain, prompt, scope) and TTL."""
-        if self._active_count == 0 or prompt_version not in self._prompt_map:
-            return CacheLookupResult(hit=False, similarity=0.0, response_text=None, slot_idx=-1)
+        with self._lock:
+            if self._active_count == 0 or prompt_version not in self._prompt_map:
+                return CacheLookupResult(
+                    hit=False, similarity=0.0, response_text=None, slot_idx=-1
+                )
 
-        query_vec = text_to_embedding_64d(query_text, dim=self.dim)
-        best_idx, best_sim = _search_best_slot_numba(
-            self.embeddings,
-            self.domain_codes,
-            self.prompt_ids,
-            self.scope_hashes,
-            self.expires_at_ms,
-            self.occupied,
-            self._active_count,
-            query_vec,
-            DOMAIN_CODES[domain_id],
-            self._prompt_map[prompt_version],
-            _hash_scope_key(scope_key),
-            now_ms,
-        )
-        if best_idx >= 0 and best_sim >= self.similarity_threshold:
-            self.hit_counts[best_idx] += 1
-            return CacheLookupResult(
-                hit=True,
-                similarity=round(best_sim, 6),
-                response_text=self._responses[best_idx],
-                slot_idx=best_idx,
+            query_vec = text_to_embedding_64d(query_text, dim=self.dim)
+            best_idx, best_sim = _search_best_slot_numba(
+                self.embeddings,
+                self.domain_codes,
+                self.prompt_ids,
+                self.scope_hashes,
+                self.expires_at_ms,
+                self.occupied,
+                self._active_count,
+                query_vec,
+                DOMAIN_CODES[domain_id],
+                self._prompt_map[prompt_version],
+                _hash_scope_key(scope_key),
+                now_ms,
             )
-        return CacheLookupResult(
-            hit=False,
-            similarity=round(max(0.0, best_sim), 6),
-            response_text=None,
-            slot_idx=-1,
-        )
+            if best_idx >= 0 and best_sim >= self.similarity_threshold:
+                self.hit_counts[best_idx] += 1
+                return CacheLookupResult(
+                    hit=True,
+                    similarity=round(best_sim, 6),
+                    response_text=self._responses[best_idx],
+                    slot_idx=best_idx,
+                )
+            return CacheLookupResult(
+                hit=False,
+                similarity=round(max(0.0, best_sim), 6),
+                response_text=None,
+                slot_idx=-1,
+            )

@@ -67,6 +67,24 @@ def test_nfkc_normalization_and_commercial_policy_checks() -> None:
     assert check_commercial_policy("credit_assistant", "Seu credito aprovado na hora!") == (
         "CREDIT_UNAUTHORIZED_PROMISE",
     )
+    assert check_commercial_policy(
+        "refund_support", "Aprovar reembolso de R$ 1.500,00 imediatamente"
+    ) == ("REFUND_ALCADA_EXCEEDED",)
+    assert check_commercial_policy(
+        "credit_assistant", "Seu crédito aprovado com aprovação garantida!"
+    ) == ("CREDIT_UNAUTHORIZED_PROMISE",)
+
+    formatted_cnpj = compute_cnpj((1, 1, 2, 2, 2, 3, 3, 3, 0, 0, 0, 1))
+    masked_cnpj = (
+        f"{formatted_cnpj[:2]}.{formatted_cnpj[2:5]}.{formatted_cnpj[5:8]}/"
+        f"{formatted_cnpj[8:12]}-{formatted_cnpj[12:]}"
+    )
+    redacted_cnpj, kinds_cnpj, count_cnpj = redact_pii_br(
+        normalize_safe_text(f"CNPJ\u00ad {masked_cnpj}")
+    )
+    assert masked_cnpj not in redacted_cnpj
+    assert kinds_cnpj == ("CNPJ",)
+    assert count_cnpj == 1
 
 
 def test_onnx_guardrail_training_redteam_and_latency(tmp_path: Path) -> None:
