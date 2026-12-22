@@ -1,0 +1,90 @@
+"""CLI orchestrator for XYZ LLMOps Engine."""
+
+from __future__ import annotations
+
+import argparse
+from pathlib import Path
+
+from llmops_engine.domain.result import Err
+from llmops_engine.effects.golden_sets_io import generate_golden_sets
+from llmops_engine.effects.io import query_duckdb, scan_parquet, sink_parquet
+from llmops_engine.effects.simulator_io import SimConfig, generate_synthetic_bronze
+from llmops_engine.transformations.silver_pipeline import bronze_to_silver
+
+
+def _default_data_dir() -> Path:
+    return Path(__file__).resolve().parents[4] / ".data"
+
+
+def cmd_generate(data_dir: Path, total_spans: int) -> int:
+    """Generate synthetic Bronze telemetry, dimensions, replay sessions, and Golden Sets."""
+    cfg = SimConfig(total_spans=total_spans)
+    res_bronze = generate_synthetic_bronze(data_dir, cfg=cfg)
+    if isinstance(res_bronze, Err):
+        print(f"ERROR bronze: {res_bronze.error}")
+        return 1
+
+    res_gs = generate_golden_sets(data_dir)
+    if isinstance(res_gs, Err):
+        print(f"ERROR golden_sets: {res_gs.error}")
+        return 1
+
+    print(f"Generated Bronze ({total_spans} spans) and Golden Sets under {data_dir}")
+    return 0
+
+
+def cmd_silver(data_dir: Path) -> int:
+    """Run pure Bronze -> Silver pipeline and write .data/silver/traces.parquet."""
+    bronze_path = data_dir / "bronze" / "spans.parquet"
+    silver_path = data_dir / "silver" / "traces.parquet"
+
+    scan_res = scan_parquet(bronze_path, base_dir=data_dir)
+    if isinstance(scan_res, Err):
+        print(f"ERROR scan: {scan_res.error}")
+        return 1
+
+    silver_res = bronze_to_silver(scan_res.value)
+    if isinstance(silver_res, Err):
+        print(f"ERROR transform: {silver_res.error}")
+        return 1
+
+    write_res = sink_parquet(silver_res.value, silver_path, base_dir=data_dir)
+    if isinstance(write_res, Err):
+        print(f"ERROR sink: {write_res.error}")
+        return 1
+
+    rows = query_duckdb(
+        "SELECT domain_id, prompt_version, COUNT(*) AS n, "
+        "ROUND(AVG(CAST(eval_passed AS DOUBLE)), 4) AS pass_rate, "
+        "ROUND(AVG(cost_usd) * 1000, 4) AS cost_per_1k "
+        "FROM read_parquet(?) GROUP BY 1, 2 ORDER BY 1, 2",
+        params=[str(silver_path)],
+        allowed_dir=data_dir,
+    )
+    for row in rows:
+        print(row)
+    return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    """Entrypoint for llmops-engine CLI."""
+    parser = argparse.ArgumentParser(prog="llmops-engine")
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    p_gen = sub.add_parser("generate", help="Generate 90d synthetic Bronze + Golden Sets")
+    p_gen.add_argument("--data-dir", type=Path, default=_default_data_dir())
+    p_gen.add_argument("--total-spans", type=int, default=400_000)
+
+    p_sil = sub.add_parser("silver", help="Run Bronze -> Silver DOP pipeline")
+    p_sil.add_argument("--data-dir", type=Path, default=_default_data_dir())
+
+    args = parser.parse_args(argv)
+    if args.command == "generate":
+        return cmd_generate(args.data_dir, args.total_spans)
+    if args.command == "silver":
+        return cmd_silver(args.data_dir)
+    return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
