@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 import json
+import re
 from datetime import datetime, timezone
 from pathlib import Path
 
 from llmops_engine.domain.result import Err, IOErrorInfo, Ok, Result
 from llmops_engine.domain.types import DEFAULT_DOMAIN_POLICIES, DomainId
+from llmops_engine.effects.io import read_text_safe, write_text_safe
 from llmops_engine.transformations.ab_stats import build_eval_gate_report
 from llmops_engine.transformations.eval_metrics import (
     deterministic_judge_verdict,
@@ -104,19 +106,30 @@ def _calibrate_on_split(cal_cases: list[dict[str, object]]) -> float:
     return cal_res.value.cohens_kappa
 
 
+_SAFE_VERSION_RE = re.compile(r"^[A-Za-z0-9._-]+$")
+
+
 def run_eval_gate(
     data_dir: Path,
     baseline_version: str = "v1_baseline",
     candidate_version: str = "v2_optimized",
 ) -> Result[dict[str, object], IOErrorInfo]:
     """Run judge calibration + paired A/B evaluation and persist EvalGateReport JSON."""
+    if not _SAFE_VERSION_RE.match(candidate_version) or ".." in candidate_version:
+        return Err(
+            IOErrorInfo(
+                path=candidate_version,
+                reason="Invalid candidate_version: must match ^[A-Za-z0-9._-]+$ without '..'",
+            )
+        )
     golden_path = data_dir / "golden_sets" / "golden_eval_v1.jsonl"
-    if not golden_path.exists():
-        return Err(IOErrorInfo(path=str(golden_path), reason="Golden set file not found"))
+    read_res = read_text_safe(golden_path, base_dir=data_dir)
+    if isinstance(read_res, Err):
+        return read_res
 
     rows = [
         json.loads(line)
-        for line in golden_path.read_text(encoding="utf-8").strip().splitlines()
+        for line in read_res.value.strip().splitlines()
         if line.strip()
     ]
     cal_cases = [r for r in rows if r.get("human_judge_split") == "calibration"]
@@ -153,6 +166,7 @@ def run_eval_gate(
     )
 
     out_path = data_dir / "gold" / f"eval_gate_{candidate_version}.json"
-    out_path.parent.mkdir(parents=True, exist_ok=True)
-    out_path.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+    write_res = write_text_safe(json.dumps(report, indent=2) + "\n", out_path, base_dir=data_dir)
+    if isinstance(write_res, Err):
+        return write_res
     return Ok(report)

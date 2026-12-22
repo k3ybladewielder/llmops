@@ -60,6 +60,7 @@ def build_eval_gate_report(
     report_id: str,
     baseline_prompt_version: str,
     candidate_prompt_version: str,
+    domain_id: str = "all_domains",
     baseline_pass: Sequence[bool],
     candidate_pass: Sequence[bool],
     judge_cohens_kappa: float,
@@ -90,6 +91,7 @@ def build_eval_gate_report(
 
     return {
         "report_id": report_id,
+        "domain_id": domain_id,
         "baseline_prompt_version": baseline_prompt_version,
         "candidate_prompt_version": candidate_prompt_version,
         "sample_size": n,

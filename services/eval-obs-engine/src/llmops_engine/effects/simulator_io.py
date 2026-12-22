@@ -15,7 +15,7 @@ from llmops_engine.domain.constants import BR_REGIONS, DOMAINS, PROMPT_VERSIONS
 from llmops_engine.domain.result import Err, IOErrorInfo, Ok, Result
 from llmops_engine.domain.schemas import BRONZE_SPANS_SCHEMA
 from llmops_engine.domain.types import DEFAULT_DOMAIN_POLICIES
-from llmops_engine.effects.io import sink_parquet
+from llmops_engine.effects.io import sink_parquet, write_text_safe
 
 START_EPOCH_MS = 1_767_225_600_000  # 2026-01-01T00:00:00Z
 MS_PER_DAY = 86_400_000
@@ -328,9 +328,8 @@ def _build_spans_lazyframe(cfg: SimConfig, rng: np.random.Generator) -> pl.LazyF
     return df.lazy().with_columns(casts)
 
 
-def _write_replay_sessions(data_dir: Path, count: int = 300) -> Path:
+def _write_replay_sessions(data_dir: Path, count: int = 300) -> Result[Path, IOErrorInfo]:
     replay_path = data_dir / "silver" / "replay_sessions.jsonl"
-    replay_path.parent.mkdir(parents=True, exist_ok=True)
     lines: list[str] = []
     for i in range(count):
         domain = DOMAINS[i % len(DOMAINS)]
@@ -363,8 +362,7 @@ def _write_replay_sessions(data_dir: Path, count: int = 300) -> Path:
             "expected_failure_mode": "policy_alcada_exceeded" if i % 2 == 0 else "schema_drift",
         }
         lines.append(json.dumps(record, ensure_ascii=False))
-    replay_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
-    return replay_path
+    return write_text_safe("\n".join(lines) + "\n", replay_path, base_dir=data_dir)
 
 
 def generate_synthetic_bronze(
@@ -390,5 +388,8 @@ def generate_synthetic_bronze(
             return res
         outputs[key] = res.value
 
-    outputs["replay_sessions"] = _write_replay_sessions(data_dir)
+    replay_res = _write_replay_sessions(data_dir)
+    if isinstance(replay_res, Err):
+        return replay_res
+    outputs["replay_sessions"] = replay_res.value
     return Ok(outputs)
