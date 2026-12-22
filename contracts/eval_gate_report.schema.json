@@ -4,6 +4,7 @@
   "type": "object",
   "required": [
     "report_id",
+    "domain_id",
     "baseline_prompt_version",
     "candidate_prompt_version",
     "sample_size",
@@ -20,6 +21,10 @@
   ],
   "properties": {
     "report_id": { "type": "string", "minLength": 1 },
+    "domain_id": {
+      "type": "string",
+      "enum": ["all_domains", "refund_support", "credit_assistant", "merchant_ops", "semantic_analytics"]
+    },
     "baseline_prompt_version": { "type": "string", "minLength": 1 },
     "candidate_prompt_version": { "type": "string", "minLength": 1 },
     "sample_size": { "type": "integer", "minimum": 1 },
