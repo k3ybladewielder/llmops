@@ -6,6 +6,7 @@ import argparse
 from pathlib import Path
 
 from llmops_engine.domain.result import Err
+from llmops_engine.effects.eval_runner_io import run_eval_gate
 from llmops_engine.effects.golden_sets_io import generate_golden_sets
 from llmops_engine.effects.io import query_duckdb, scan_parquet, sink_parquet
 from llmops_engine.effects.simulator_io import SimConfig, generate_synthetic_bronze
@@ -66,6 +67,17 @@ def cmd_silver(data_dir: Path) -> int:
     return 0
 
 
+def cmd_eval_gate(data_dir: Path, baseline: str, candidate: str) -> int:
+    """Run CI/CD Eval Gate and return non-zero exit code if regression is detected."""
+    res = run_eval_gate(data_dir, baseline_version=baseline, candidate_version=candidate)
+    if isinstance(res, Err):
+        print(f"ERROR eval-gate: {res.error}")
+        return 1
+    report = res.value
+    print(f"EvalGateReport: {report}")
+    return 0 if bool(report["passed"]) else 2
+
+
 def main(argv: list[str] | None = None) -> int:
     """Entrypoint for llmops-engine CLI."""
     parser = argparse.ArgumentParser(prog="llmops-engine")
@@ -78,11 +90,18 @@ def main(argv: list[str] | None = None) -> int:
     p_sil = sub.add_parser("silver", help="Run Bronze -> Silver DOP pipeline")
     p_sil.add_argument("--data-dir", type=Path, default=_default_data_dir())
 
+    p_gate = sub.add_parser("eval-gate", help="Run Calibrated Judge + Paired A/B Eval Gate")
+    p_gate.add_argument("--data-dir", type=Path, default=_default_data_dir())
+    p_gate.add_argument("--baseline", type=str, default="v1_baseline")
+    p_gate.add_argument("--candidate", type=str, default="v2_optimized")
+
     args = parser.parse_args(argv)
     if args.command == "generate":
         return cmd_generate(args.data_dir, args.total_spans)
     if args.command == "silver":
         return cmd_silver(args.data_dir)
+    if args.command == "eval-gate":
+        return cmd_eval_gate(args.data_dir, args.baseline, args.candidate)
     return 1
 
 
