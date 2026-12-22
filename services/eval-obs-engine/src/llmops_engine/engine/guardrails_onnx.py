@@ -4,10 +4,10 @@ from __future__ import annotations
 
 import time
 from pathlib import Path
-from typing import TypedDict
 
 import numpy as np
 import onnxruntime as ort
+from typing_extensions import TypedDict
 
 from llmops_engine.domain.guardrail_policy import (
     check_commercial_policy,
