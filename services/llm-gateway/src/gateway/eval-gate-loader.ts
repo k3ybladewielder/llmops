@@ -33,6 +33,7 @@ export function parseEvalGateReport(rawJson: string): Result<EvalGateReport, Eva
   const c = validated.data;
   return ok({
     reportId: c.report_id,
+    domainId: c.domain_id,
     baselinePromptVersion: c.baseline_prompt_version,
     candidatePromptVersion: c.candidate_prompt_version,
     sampleSize: c.sample_size,

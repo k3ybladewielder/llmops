@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import zlib
 from dataclasses import dataclass
 
@@ -16,6 +17,13 @@ from llmops_engine.domain.constants import (
     SEMANTIC_CACHE_THRESHOLD,
 )
 from llmops_engine.domain.types import DomainId
+
+MAX_PROMPT_IDS = 65_535
+
+
+def _hash_scope_key(scope_key: str) -> int:
+    digest = hashlib.blake2b(scope_key.encode("utf-8"), digest_size=8).digest()
+    return int.from_bytes(digest, "little")
 
 
 def text_to_embedding_64d(text: str, dim: int = SEMANTIC_CACHE_DIM) -> NDArray[np.float32]:
@@ -52,12 +60,14 @@ def _search_best_slot_numba(
     embeddings: NDArray[np.float32],
     domain_codes: NDArray[np.uint8],
     prompt_ids: NDArray[np.uint16],
+    scope_hashes: NDArray[np.uint64],
     expires_at_ms: NDArray[np.int64],
     occupied: NDArray[np.uint8],
     active_count: int,
     query_vec: NDArray[np.float32],
     target_domain: int,
     target_prompt_id: int,
+    target_scope_hash: int,
     now_ms: int,
 ) -> tuple[int, float]:
     n = active_count
@@ -69,6 +79,7 @@ def _search_best_slot_numba(
             occupied[i] == 1
             and domain_codes[i] == target_domain
             and prompt_ids[i] == target_prompt_id
+            and scope_hashes[i] == target_scope_hash
             and expires_at_ms[i] >= now_ms
         ):
             dot = np.float32(0.0)
@@ -115,6 +126,7 @@ class SemanticCacheSoA:
         self.embeddings: NDArray[np.float32] = np.zeros((capacity, dim), dtype=np.float32)
         self.domain_codes: NDArray[np.uint8] = np.zeros(capacity, dtype=np.uint8)
         self.prompt_ids: NDArray[np.uint16] = np.zeros(capacity, dtype=np.uint16)
+        self.scope_hashes: NDArray[np.uint64] = np.zeros(capacity, dtype=np.uint64)
         self.expires_at_ms: NDArray[np.int64] = np.zeros(capacity, dtype=np.int64)
         self.hit_counts: NDArray[np.uint32] = np.zeros(capacity, dtype=np.uint32)
         self.occupied: NDArray[np.uint8] = np.zeros(capacity, dtype=np.uint8)
@@ -129,6 +141,8 @@ class SemanticCacheSoA:
         existing = self._prompt_map.get(prompt_version)
         if existing is not None:
             return existing
+        if len(self._prompt_map) >= MAX_PROMPT_IDS:
+            raise ValueError("prompt_version capacity exhausted (uint16 max)")
         new_id = len(self._prompt_map)
         self._prompt_map[prompt_version] = new_id
         return new_id
@@ -140,6 +154,7 @@ class SemanticCacheSoA:
             self.embeddings.nbytes
             + self.domain_codes.nbytes
             + self.prompt_ids.nbytes
+            + self.scope_hashes.nbytes
             + self.expires_at_ms.nbytes
             + self.hit_counts.nbytes
             + self.occupied.nbytes
@@ -153,8 +168,10 @@ class SemanticCacheSoA:
         query_text: str,
         response_text: str,
         now_ms: int,
+        scope_key: str = "global",
     ) -> int:
         """Insert a query/response pair into the ring-buffer SoA cache."""
+        prompt_id = self._get_or_register_prompt_id(prompt_version)
         slot = self._write_cursor
         self._write_cursor = (self._write_cursor + 1) % self.capacity
         if self._active_count < self.capacity:
@@ -163,7 +180,8 @@ class SemanticCacheSoA:
         vec = text_to_embedding_64d(query_text, dim=self.dim)
         self.embeddings[slot, :] = vec
         self.domain_codes[slot] = DOMAIN_CODES[domain_id]
-        self.prompt_ids[slot] = self._get_or_register_prompt_id(prompt_version)
+        self.prompt_ids[slot] = prompt_id
+        self.scope_hashes[slot] = _hash_scope_key(scope_key)
         self.expires_at_ms[slot] = now_ms + self.ttl_ms
         self.hit_counts[slot] = 0
         self.occupied[slot] = 1
@@ -177,8 +195,9 @@ class SemanticCacheSoA:
         prompt_version: str,
         query_text: str,
         now_ms: int,
+        scope_key: str = "global",
     ) -> CacheLookupResult:
-        """Search hot SoA arrays strictly isolated by (domain_id, prompt_version) and TTL."""
+        """Search hot SoA arrays strictly isolated by (domain, prompt, scope) and TTL."""
         if self._active_count == 0 or prompt_version not in self._prompt_map:
             return CacheLookupResult(hit=False, similarity=0.0, response_text=None, slot_idx=-1)
 
@@ -187,12 +206,14 @@ class SemanticCacheSoA:
             self.embeddings,
             self.domain_codes,
             self.prompt_ids,
+            self.scope_hashes,
             self.expires_at_ms,
             self.occupied,
             self._active_count,
             query_vec,
             DOMAIN_CODES[domain_id],
             self._prompt_map[prompt_version],
+            _hash_scope_key(scope_key),
             now_ms,
         )
         if best_idx >= 0 and best_sim >= self.similarity_threshold:

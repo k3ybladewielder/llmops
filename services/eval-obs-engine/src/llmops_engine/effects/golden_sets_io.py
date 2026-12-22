@@ -16,7 +16,7 @@ from llmops_engine.domain.pii_synthetic import (
 )
 from llmops_engine.domain.result import Err, IOErrorInfo, Ok, Result
 from llmops_engine.domain.types import DEFAULT_DOMAIN_POLICIES
-from llmops_engine.effects.io import sink_parquet
+from llmops_engine.effects.io import sink_parquet, write_text_safe
 
 _GOLDEN_TEMPLATES: dict[str, list[tuple[str, str, str, bool]]] = {
     "refund_support": [
@@ -247,17 +247,23 @@ def generate_golden_sets(data_dir: Path) -> Result[dict[str, Path], IOErrorInfo]
 
     golden_path = gs_dir / "golden_eval_v1.jsonl"
     golden_records = _build_golden_eval_records()
-    golden_path.write_text(
+    g_res = write_text_safe(
         "\n".join(json.dumps(r, ensure_ascii=False) for r in golden_records) + "\n",
-        encoding="utf-8",
+        golden_path,
+        base_dir=data_dir,
     )
+    if isinstance(g_res, Err):
+        return g_res
 
     redteam_path = gs_dir / "redteam_adversarial_v1.jsonl"
     redteam_records = _build_redteam_records()
-    redteam_path.write_text(
+    rt_res = write_text_safe(
         "\n".join(json.dumps(r, ensure_ascii=False) for r in redteam_records) + "\n",
-        encoding="utf-8",
+        redteam_path,
+        base_dir=data_dir,
     )
+    if isinstance(rt_res, Err):
+        return rt_res
 
     corpus_lf = _build_disjoint_train_corpus()
     corpus_res = sink_parquet(

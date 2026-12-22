@@ -22,8 +22,8 @@ export const TIER_PROFILES: Readonly<Record<ModelTier, TierCostProfile>> = {
   frontier: { costPer1kUsd: 0.0085, baseTtftMs: 160.0, tpotMs: 2.8 },
 };
 
-export function selectModelTier(req: GatewayRequest): ModelTier {
-  if (req.requested_tier && req.requested_tier !== "auto") {
+export function selectModelTier(req: GatewayRequest, allowTierOverride = false): ModelTier {
+  if (allowTierOverride && req.requested_tier && req.requested_tier !== "auto") {
     return req.requested_tier;
   }
   const policy = DOMAIN_POLICIES[req.domain_id];

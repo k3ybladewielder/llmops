@@ -11,7 +11,7 @@ export const ModelTierSchema = z.enum(["slm_local", "mid_tier", "frontier"]);
 
 export const GatewayMessageSchema = z
   .object({
-    role: z.enum(["system", "user", "assistant", "tool"]),
+    role: z.enum(["user", "assistant", "tool"]),
     content: z.string().max(16_384),
   })
   .strict();
@@ -90,6 +90,9 @@ export const TraceSpanSchema = z
 export const EvalGateReportContractSchema = z
   .object({
     report_id: z.string().min(1),
+    domain_id: z
+      .enum(["all_domains", "refund_support", "credit_assistant", "merchant_ops", "semantic_analytics"])
+      .default("all_domains"),
     baseline_prompt_version: z.string().min(1),
     candidate_prompt_version: z.string().min(1),
     sample_size: z.number().int().min(1),
@@ -110,3 +113,22 @@ export type GatewayRequest = z.infer<typeof GatewayRequestSchema>;
 export type GuardrailVerdict = z.infer<typeof GuardrailVerdictSchema>;
 export type TraceSpan = z.infer<typeof TraceSpanSchema>;
 export type EvalGateReportContract = z.infer<typeof EvalGateReportContractSchema>;
+
+export const ReplayTurnSchema = z
+  .object({
+    role: z.enum(["user", "assistant", "tool"]),
+    content: z.string().max(16_384),
+    tool_calls: z.array(ToolCallTraceSchema).optional(),
+  })
+  .strict();
+
+export const RecordedSessionSchema = z
+  .object({
+    trace_id: z.string().min(1),
+    session_id: z.string().min(1),
+    domain_id: DomainIdSchema,
+    prompt_version: z.string().min(1),
+    turns: z.array(ReplayTurnSchema).min(1),
+    expected_failure_mode: z.string(),
+  })
+  .strict();

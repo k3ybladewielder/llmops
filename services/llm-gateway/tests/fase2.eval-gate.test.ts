@@ -99,5 +99,22 @@ describe("Fase 2 — Eval Gate Contract & PromptLifecycle Integration", () => {
     if (!canary.ok) return;
     expect(promoteToProduction(canary.value, true).ok).toBe(false);
     expect(rollbackPrompt(canary.value, "McNemar p < 0.05 in Canary A/B").stage).toBe("RolledBack");
+
+    const mismatchEval = evaluatePrompt(
+      { ...draft, version: "v2_optimized", domainId: "refund_support" },
+      {
+        ...parsed.value,
+        domainId: "credit_assistant",
+        candidatePromptVersion: "v2_optimized",
+        schemaAdherenceRate: 0.98,
+        policyHallucinationRate: 0.01,
+        regressionDetected: false,
+        passed: true,
+      },
+    );
+    expect(mismatchEval.ok).toBe(false);
+    if (!mismatchEval.ok) {
+      expect(mismatchEval.error.code).toBe("DOMAIN_MISMATCH");
+    }
   });
 });

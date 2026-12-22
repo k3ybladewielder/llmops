@@ -158,3 +158,76 @@ def query_duckdb(
         con.execute("SET lock_configuration = true")
         rel = con.execute(sql, params or [])
         return rel.fetchall()
+
+
+def read_text_safe(path: Path, base_dir: Path | None = None) -> Result[str, IOErrorInfo]:
+    """Read a UTF-8 regular file safely without symlinks or TOCTOU races."""
+    err_info = _validate_path(path, base_dir)
+    if err_info is not None:
+        return Err(err_info)
+    try:
+        dir_fd = _open_dir_nofollow(path.parent, base_dir, create=False)
+    except OSError as exc:
+        msg = "Symlink paths are not allowed" if exc.errno == errno.ELOOP else "Path does not exist"
+        return Err(IOErrorInfo(path=str(path), reason=msg))
+
+    try:
+        fd = os.open(path.name, os.O_RDONLY | _O_NOFOLLOW, dir_fd=dir_fd)
+    except OSError as exc:
+        os.close(dir_fd)
+        msg = "Symlink paths are not allowed" if exc.errno == errno.ELOOP else "Path does not exist"
+        return Err(IOErrorInfo(path=str(path), reason=msg))
+
+    os.close(dir_fd)
+    try:
+        st = os.fstat(fd)
+        if not stat.S_ISREG(st.st_mode):
+            os.close(fd)
+            return Err(IOErrorInfo(path=str(path), reason="Target is not a regular file"))
+        with os.fdopen(fd, "r", encoding="utf-8") as fh:
+            return Ok(fh.read())
+    except OSError as exc:
+        return Err(IOErrorInfo(path=str(path), reason=str(exc)))
+
+
+def write_bytes_safe(
+    data: bytes,
+    path: Path,
+    base_dir: Path | None = None,
+) -> Result[Path, IOErrorInfo]:
+    """Atomically write bytes inside an O_NOFOLLOW-pinned directory."""
+    err_info = _validate_path(path, base_dir)
+    if err_info is not None:
+        return Err(err_info)
+    try:
+        dir_fd = _open_dir_nofollow(path.parent, base_dir, create=True)
+    except OSError as exc:
+        return Err(IOErrorInfo(path=str(path), reason=str(exc)))
+
+    tmp_path: Path | None = None
+    try:
+        resolved_parent = path.parent.resolve()
+        with tempfile.NamedTemporaryFile(
+            dir=resolved_parent,
+            prefix=".tmp_",
+            delete=False,
+        ) as tmp:
+            tmp.write(data)
+            tmp_path = Path(tmp.name)
+        os.replace(tmp_path.name, path.name, src_dir_fd=dir_fd, dst_dir_fd=dir_fd)
+        return Ok(path)
+    except OSError as exc:
+        if tmp_path is not None:
+            tmp_path.unlink(missing_ok=True)
+        return Err(IOErrorInfo(path=str(path), reason=str(exc)))
+    finally:
+        os.close(dir_fd)
+
+
+def write_text_safe(
+    content: str,
+    path: Path,
+    base_dir: Path | None = None,
+) -> Result[Path, IOErrorInfo]:
+    """Atomically write UTF-8 text inside an O_NOFOLLOW-pinned directory."""
+    return write_bytes_safe(content.encode("utf-8"), path, base_dir=base_dir)

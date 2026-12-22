@@ -9,11 +9,13 @@ COPY src ./src
 RUN uv sync --frozen --no-dev
 
 FROM python:3.10-slim AS runtime
+RUN groupadd --system appgroup && useradd --system --gid appgroup appuser
 WORKDIR /app
-COPY --from=builder /app/.venv /app/.venv
-COPY --from=builder /app/src /app/src
+COPY --from=builder --chown=appuser:appgroup /app/.venv /app/.venv
+COPY --from=builder --chown=appuser:appgroup /app/src /app/src
 
 ENV PATH="/app/.venv/bin:$PATH"
+USER appuser
 EXPOSE 8001
 
 CMD ["uvicorn", "llmops_engine.effects.api:create_app", "--factory", "--host", "0.0.0.0", "--port", "8001"]

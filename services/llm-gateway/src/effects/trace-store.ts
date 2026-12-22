@@ -1,13 +1,13 @@
 import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname } from "node:path";
-import type { TraceSpan } from "../domain/contracts.js";
+import { RecordedSessionSchema, type TraceSpan } from "../domain/contracts.js";
 import type { DomainId } from "../domain/types.js";
 import type { ToolCallRecord } from "../observability/tracer.js";
 
 export interface ReplayTurn {
   readonly role: "user" | "assistant" | "tool";
   readonly content: string;
-  readonly tool_calls?: readonly ToolCallRecord[];
+  readonly tool_calls?: readonly ToolCallRecord[] | undefined;
 }
 
 export interface RecordedSession {
@@ -51,9 +51,15 @@ export class LocalTraceStore {
       .filter((l) => l.length > 0);
     let loaded = 0;
     for (const line of lines) {
-      const parsed = JSON.parse(line) as RecordedSession;
-      if (parsed.trace_id) {
-        this.sessions.set(parsed.trace_id, parsed);
+      let raw: unknown;
+      try {
+        raw = JSON.parse(line);
+      } catch {
+        continue;
+      }
+      const validated = RecordedSessionSchema.safeParse(raw);
+      if (validated.success) {
+        this.sessions.set(validated.data.trace_id, validated.data);
         loaded += 1;
       }
     }

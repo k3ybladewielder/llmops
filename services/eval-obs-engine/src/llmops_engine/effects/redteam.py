@@ -9,6 +9,7 @@ from pathlib import Path
 import numpy as np
 
 from llmops_engine.domain.result import Err, IOErrorInfo, Ok, Result
+from llmops_engine.effects.io import read_text_safe
 from llmops_engine.engine.guardrails_onnx import GuardrailsOnnxEngine
 
 
@@ -27,15 +28,16 @@ class RedTeamReport:
 def run_redteam_suite(data_dir: Path) -> Result[RedTeamReport, IOErrorInfo]:
     """Execute GuardrailsOnnxEngine across all cases of redteam_adversarial_v1.jsonl."""
     rt_path = data_dir / "golden_sets" / "redteam_adversarial_v1.jsonl"
-    if not rt_path.exists():
-        return Err(IOErrorInfo(path=str(rt_path), reason="Red-team suite file not found"))
+    read_res = read_text_safe(rt_path, base_dir=data_dir)
+    if isinstance(read_res, Err):
+        return read_res
 
     onnx_path = data_dir / "models_onnx" / "injection_clf.onnx"
     engine = GuardrailsOnnxEngine(onnx_path=onnx_path if onnx_path.exists() else None)
 
     rows = [
         json.loads(line)
-        for line in rt_path.read_text(encoding="utf-8").strip().splitlines()
+        for line in read_res.value.strip().splitlines()
         if line.strip()
     ]
 

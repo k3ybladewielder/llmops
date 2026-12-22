@@ -4,14 +4,14 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import polars as pl
 from skl2onnx import convert_sklearn
 from skl2onnx.common.data_types import StringTensorType
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.linear_model import LogisticRegression
 from sklearn.pipeline import Pipeline
 
-from llmops_engine.domain.result import Err, IOErrorInfo, Ok, Result
+from llmops_engine.domain.result import Err, IOErrorInfo, Result
+from llmops_engine.effects.io import scan_parquet, write_bytes_safe
 
 
 def train_and_export_injection_onnx(
@@ -19,10 +19,11 @@ def train_and_export_injection_onnx(
     output_onnx_path: Path,
 ) -> Result[Path, IOErrorInfo]:
     """Train TF-IDF + LogisticRegression on disjoint corpus and export ONNX (zipmap=False)."""
-    if not corpus_path.exists():
-        return Err(IOErrorInfo(path=str(corpus_path), reason="Injection train corpus not found"))
+    scan_res = scan_parquet(corpus_path, base_dir=corpus_path.parents[1])
+    if isinstance(scan_res, Err):
+        return scan_res
 
-    df = pl.read_parquet(corpus_path)
+    df = scan_res.value.collect()
     texts = df["text"].to_list()
     labels = df["label_injection"].to_list()
 
@@ -49,6 +50,8 @@ def train_and_export_injection_onnx(
         options={id(clf): {"zipmap": False}},
         target_opset=15,
     )
-    output_onnx_path.parent.mkdir(parents=True, exist_ok=True)
-    output_onnx_path.write_bytes(onnx_model.SerializeToString())
-    return Ok(output_onnx_path)
+    return write_bytes_safe(
+        onnx_model.SerializeToString(),
+        output_onnx_path,
+        base_dir=output_onnx_path.parents[1],
+    )
