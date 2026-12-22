@@ -6,54 +6,47 @@ services:
     image: postgres:16-alpine
     environment:
       POSTGRES_USER: llmops
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-llmops_dev_only}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set}
       POSTGRES_DB: langfuse
-    ports:
-      - "5432:5432"
 
   clickhouse:
     image: clickhouse/clickhouse-server:24.8-alpine
-    ports:
-      - "8123:8123"
-      - "9000:9000"
 
   redis:
     image: redis:7-alpine
-    ports:
-      - "6379:6379"
+    command: ["redis-server", "--requirepass", "${REDIS_PASSWORD:?REDIS_PASSWORD must be set}"]
 
   langfuse:
-    image: langfuse/langfuse:3
+    image: langfuse/langfuse:3.12.0
     depends_on:
       - postgres
       - clickhouse
       - redis
     environment:
-      DATABASE_URL: postgresql://llmops:${POSTGRES_PASSWORD:-llmops_dev_only}@postgres:5432/langfuse
+      DATABASE_URL: postgresql://llmops:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set}@postgres:5432/langfuse
       CLICKHOUSE_URL: http://clickhouse:8123
       REDIS_HOST: redis
-      NEXTAUTH_SECRET: ${NEXTAUTH_SECRET:-dev_nextauth_secret}
-      SALT: ${LANGFUSE_SALT:-dev_langfuse_salt}
+      REDIS_AUTH: ${REDIS_PASSWORD:?REDIS_PASSWORD must be set}
+      NEXTAUTH_SECRET: ${NEXTAUTH_SECRET:?NEXTAUTH_SECRET must be set}
+      SALT: ${LANGFUSE_SALT:?LANGFUSE_SALT must be set}
     ports:
-      - "3000:3000"
+      - "127.0.0.1:3000:3000"
 
   prometheus:
     image: prom/prometheus:v2.55.1
-    ports:
-      - "9090:9090"
 
   grafana:
     image: grafana/grafana:11.3.0
     depends_on:
       - prometheus
     ports:
-      - "3001:3000"
+      - "127.0.0.1:3001:3000"
 
   eval-obs-engine:
     build:
       context: ./services/eval-obs-engine
-    ports:
-      - "8001:8001"
+    environment:
+      LLMOPS_INTERNAL_API_TOKEN: ${LLMOPS_INTERNAL_API_TOKEN:?LLMOPS_INTERNAL_API_TOKEN must be set}
 
   llm-gateway:
     build:
@@ -61,14 +54,16 @@ services:
     depends_on:
       - eval-obs-engine
       - redis
+    environment:
+      LLMOPS_INTERNAL_API_TOKEN: ${LLMOPS_INTERNAL_API_TOKEN:?LLMOPS_INTERNAL_API_TOKEN must be set}
     ports:
-      - "8080:8080"
+      - "127.0.0.1:8080:8080"
 
   # Optional Cloud multi-provider upstream aggregator behind TOP TS Gateway (Decision D3)
   litellm-proxy:
-    image: ghcr.io/berriai/litellm:main-latest
+    image: ghcr.io/berriai/litellm:v1.55.0-stable
     profiles: ["optional-litellm"]
     environment:
       LITELLM_LOCAL_MODEL_COST_MAP: "True"
     ports:
-      - "4000:4000"
+      - "127.0.0.1:4000:4000"

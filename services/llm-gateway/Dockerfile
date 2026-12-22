@@ -8,9 +8,10 @@ COPY src ./src
 
 FROM oven/bun:1-alpine AS runtime
 WORKDIR /app
-COPY --from=builder /app/node_modules ./node_modules
-COPY --from=builder /app/package.json ./package.json
-COPY --from=builder /app/src ./src
+COPY --from=builder --chown=bun:bun /app/node_modules ./node_modules
+COPY --from=builder --chown=bun:bun /app/package.json ./package.json
+COPY --from=builder --chown=bun:bun /app/src ./src
 
+USER bun
 EXPOSE 8080
-CMD ["bun", "run", "src/domain/contracts.ts"]
+CMD ["bun", "run", "src/index.ts"]
