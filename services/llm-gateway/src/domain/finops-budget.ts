@@ -75,7 +75,9 @@ export function settleTokens(
   lease: AuthorizedBudgetLease,
   actualTokensUsed: number,
 ): TokenBudgetState {
-  const safeActual = Math.max(0, Math.floor(actualTokensUsed));
+  const safeActual = Number.isFinite(actualTokensUsed)
+    ? Math.max(0, Math.floor(actualTokensUsed))
+    : lease.reservedTokens;
   const releasedReserved = Math.max(0, state.reservedTokens - lease.reservedTokens);
   const delta = lease.reservedTokens - safeActual;
   const rawRemaining = state.remainingTokens + delta;
