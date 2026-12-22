@@ -53,7 +53,12 @@ class CacheInsertRequest(BaseModel):
 def _require_internal_auth(x_internal_token: str | None) -> None:
     expected = os.environ.get("LLMOPS_INTERNAL_API_TOKEN")
     if not expected:
-        return
+        if os.environ.get("LLMOPS_ALLOW_UNAUTHENTICATED_LOCAL") == "1":
+            return
+        raise HTTPException(
+            status_code=503,
+            detail="Internal service authentication is not configured",
+        )
     if x_internal_token is None or not hmac.compare_digest(x_internal_token, expected):
         raise HTTPException(status_code=401, detail="Invalid or missing internal service token")
 

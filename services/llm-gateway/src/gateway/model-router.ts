@@ -51,6 +51,7 @@ export function computeCostUsd(tier: ModelTier, tokensIn: number, tokensOut: num
 
 export class FinOpsBudgetManager {
   private readonly budgets = new Map<DomainId, TokenBudgetState>();
+  private readonly settledLeases = new Set<string>();
 
   constructor(customLimits?: Partial<Record<DomainId, number>>) {
     for (const domainId of Object.keys(DOMAIN_POLICIES) as DomainId[]) {
@@ -79,8 +80,10 @@ export class FinOpsBudgetManager {
   }
 
   settle(lease: AuthorizedBudgetLease, actualTokensUsed: number): void {
+    if (this.settledLeases.has(lease.leaseId)) return;
     const current = this.budgets.get(lease.domainId);
     if (!current) return;
+    this.settledLeases.add(lease.leaseId);
     this.budgets.set(lease.domainId, settleTokens(current, lease, actualTokensUsed));
   }
 }

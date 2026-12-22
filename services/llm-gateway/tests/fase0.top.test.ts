@@ -108,6 +108,15 @@ describe("TOP Domain Invariants — Fase 0", () => {
         },
       ),
     );
+
+    const baseState = createBudgetState("refund_support", 1000);
+    const reserved = reserveTokens(baseState, 200, "lease-nan");
+    expect(reserved.ok).toBe(true);
+    if (reserved.ok) {
+      const poisoned = settleTokens(reserved.value.nextState, reserved.value.lease, Number.NaN);
+      expect(Number.isFinite(poisoned.remainingTokens)).toBe(true);
+      expect(poisoned.remainingTokens).toBe(800);
+    }
   });
 
   it("proves FinOps TokenBudget remainingTokens stays in [0, dailyLimitTokens]", () => {
@@ -138,6 +147,15 @@ describe("TOP Domain Invariants — Fase 0", () => {
         },
       ),
     );
+
+    const baseState = createBudgetState("refund_support", 1000);
+    const reserved = reserveTokens(baseState, 200, "lease-nan");
+    expect(reserved.ok).toBe(true);
+    if (reserved.ok) {
+      const poisoned = settleTokens(reserved.value.nextState, reserved.value.lease, Number.NaN);
+      expect(Number.isFinite(poisoned.remainingTokens)).toBe(true);
+      expect(poisoned.remainingTokens).toBe(800);
+    }
   });
 
   it("validates shared Zod schemas strictly (no extra properties)", () => {

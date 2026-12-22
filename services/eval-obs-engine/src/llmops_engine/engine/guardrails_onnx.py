@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import threading
 import time
 from pathlib import Path
 
@@ -45,6 +46,7 @@ class GuardrailsOnnxEngine:
         self._session: ort.InferenceSession | None = None
         self._input_name: str = "input_text"
         self._input_buf = np.empty((1, 1), dtype=object)
+        self._infer_lock = threading.Lock()
 
         if onnx_path is not None and onnx_path.exists():
             opts = ort.SessionOptions()
@@ -63,8 +65,9 @@ class GuardrailsOnnxEngine:
         det_score = detect_deterministic_injection(normalized_text)
         if self._session is None:
             return det_score
-        self._input_buf[0, 0] = normalized_text
-        outputs = self._session.run(None, {self._input_name: self._input_buf})
+        with self._infer_lock:
+            self._input_buf[0, 0] = normalized_text
+            outputs = self._session.run(None, {self._input_name: self._input_buf})
         probs = outputs[1]
         onnx_prob = float(probs[0, 1])
         return max(det_score, min(1.0, max(0.0, onnx_prob)))

@@ -22,6 +22,9 @@ def _default_data_dir() -> Path:
 
 def cmd_generate(data_dir: Path, total_spans: int) -> int:
     """Generate synthetic Bronze telemetry, dimensions, replay sessions, and Golden Sets."""
+    if not (1 <= total_spans <= 5_000_000):
+        print(f"ERROR: --total-spans must be in [1, 5_000_000], got {total_spans}")
+        return 1
     cfg = SimConfig(total_spans=total_spans)
     res_bronze = generate_synthetic_bronze(data_dir, cfg=cfg)
     if isinstance(res_bronze, Err):
