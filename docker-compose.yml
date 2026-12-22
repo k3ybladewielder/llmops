@@ -1,0 +1,74 @@
+# Cloud / Staging Stack for XYZ LLMOps Platform
+# Local-First POC runs without containers to respect 5-7 GiB free RAM in .docs/MACHINE.md.
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: llmops
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-llmops_dev_only}
+      POSTGRES_DB: langfuse
+    ports:
+      - "5432:5432"
+
+  clickhouse:
+    image: clickhouse/clickhouse-server:24.8-alpine
+    ports:
+      - "8123:8123"
+      - "9000:9000"
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+
+  langfuse:
+    image: langfuse/langfuse:3
+    depends_on:
+      - postgres
+      - clickhouse
+      - redis
+    environment:
+      DATABASE_URL: postgresql://llmops:${POSTGRES_PASSWORD:-llmops_dev_only}@postgres:5432/langfuse
+      CLICKHOUSE_URL: http://clickhouse:8123
+      REDIS_HOST: redis
+      NEXTAUTH_SECRET: ${NEXTAUTH_SECRET:-dev_nextauth_secret}
+      SALT: ${LANGFUSE_SALT:-dev_langfuse_salt}
+    ports:
+      - "3000:3000"
+
+  prometheus:
+    image: prom/prometheus:v2.55.1
+    ports:
+      - "9090:9090"
+
+  grafana:
+    image: grafana/grafana:11.3.0
+    depends_on:
+      - prometheus
+    ports:
+      - "3001:3000"
+
+  eval-obs-engine:
+    build:
+      context: ./services/eval-obs-engine
+    ports:
+      - "8001:8001"
+
+  llm-gateway:
+    build:
+      context: ./services/llm-gateway
+    depends_on:
+      - eval-obs-engine
+      - redis
+    ports:
+      - "8080:8080"
+
+  # Optional Cloud multi-provider upstream aggregator behind TOP TS Gateway (Decision D3)
+  litellm-proxy:
+    image: ghcr.io/berriai/litellm:main-latest
+    profiles: ["optional-litellm"]
+    environment:
+      LITELLM_LOCAL_MODEL_COST_MAP: "True"
+    ports:
+      - "4000:4000"
