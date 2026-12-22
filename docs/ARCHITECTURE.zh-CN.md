@@ -19,11 +19,21 @@
 
 ```mermaid
 flowchart LR
-    U["客户端 / 内部应用"] -->|"GatewayRequest (禁止 system 角色)"| GW["LLM Gateway\n(TypeScript / Bun)"]
-    GW -->|"TS 快速预过滤\n+ ModelRouter + FinOps"| ENG["Eval & Obs Engine\n(Python + ONNX)"]
-    ENG -->|"GuardrailsOnnxEngine\n(< 1 ms CPU)"| PII["PII/LGPD 脱敏\n& 商业策略校验"]
-    ENG -->|"SemanticCacheSoA\n(4.25 MiB L3)"| CACHE["Numba 余弦\n环形缓存"]
-    GW -->|"OTel / JSONL Spans"| OBS["故障回放\n& 链路诊断"]
+    DATA[".data/\nParquet + ONNX"] --> PY
+    subgraph PY["eval-obs-engine (Python DOP + DOD)"]
+        direction TB
+        PDOM["domain/\nResult + PII + 策略"] --> PTRANS["transformations/\n评估 + A/B + 链路"] --> PEFF["effects/\nio.py + api.py + cli.py"]
+        PDOM --> PENG["engine/\nONNX + SoA 缓存 L3"] --> PEFF
+    end
+    CONTRACTS["contracts/\n4 JSON Schemas"] <--> PEFF
+    CONTRACTS <--> TEFF
+    subgraph TS["llm-gateway (TypeScript TOP)"]
+        direction TB
+        TDOM["domain/\nFSM + FinOps + CB"] --> TGW["gateway/\n预过滤 + 路由 + 回放"] --> TEFF["effects/\ntrace-store + index.ts"]
+    end
+    TLA["models/\nTLA+ 证明"] -.->|"验证"| TDOM
+    INFRA["docker-compose.yml\nLangfuse + ClickHouse + Redis"] -.->|"Cloud / Staging"| PEFF
+    INFRA -.-> TEFF
 ```
 
 ---

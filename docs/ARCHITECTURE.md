@@ -19,11 +19,21 @@ The `llmops` platform centralizes **four business domains** on a single **Local-
 
 ```mermaid
 flowchart LR
-    U["Client / Internal App"] -->|"GatewayRequest (no system role)"| GW["LLM Gateway\n(TypeScript / Bun)"]
-    GW -->|"Fast TS Prefilter\n+ ModelRouter + FinOps"| ENG["Eval & Obs Engine\n(Python + ONNX)"]
-    ENG -->|"GuardrailsOnnxEngine\n(< 1 ms CPU)"| PII["PII/LGPD Redactor\n& Policy Check"]
-    ENG -->|"SemanticCacheSoA\n(4.25 MiB L3)"| CACHE["Numba Cosine\nRing Buffer"]
-    GW -->|"OTel / JSONL Spans"| OBS["Failure Replay\n& Trace Diagnostics"]
+    DATA[".data/\nParquet + ONNX"] --> PY
+    subgraph PY["eval-obs-engine (Python DOP + DOD)"]
+        direction TB
+        PDOM["domain/\nResult + PII + Policy"] --> PTRANS["transformations/\nEval + A/B + Traces"] --> PEFF["effects/\nio.py + api.py + cli.py"]
+        PDOM --> PENG["engine/\nONNX + SoA Cache L3"] --> PEFF
+    end
+    CONTRACTS["contracts/\n4 JSON Schemas"] <--> PEFF
+    CONTRACTS <--> TEFF
+    subgraph TS["llm-gateway (TypeScript TOP)"]
+        direction TB
+        TDOM["domain/\nFSM + FinOps + CB"] --> TGW["gateway/\nPrefilter + Router + Replay"] --> TEFF["effects/\ntrace-store + index.ts"]
+    end
+    TLA["models/\nTLA+ Proofs"] -.->|"Verifies"| TDOM
+    INFRA["docker-compose.yml\nLangfuse + ClickHouse + Redis"] -.->|"Cloud / Staging"| PEFF
+    INFRA -.-> TEFF
 ```
 
 ---
