@@ -5,6 +5,7 @@ const PROMPT_GATE_BRAND: unique symbol = Symbol("PROMPT_GATE_BRAND");
 
 export interface EvalGateReport {
   readonly reportId: string;
+  readonly domainId: DomainId | "all_domains";
   readonly baselinePromptVersion: string;
   readonly candidatePromptVersion: string;
   readonly sampleSize: number;
@@ -76,6 +77,7 @@ export type PromptTransitionError = {
   readonly code:
     | "EVAL_GATE_FAILED"
     | "PROMPT_VERSION_MISMATCH"
+    | "DOMAIN_MISMATCH"
     | "INVALID_CANARY_PERCENT"
     | "CANARY_REGRESSION_DETECTED";
   readonly message: string;
@@ -104,6 +106,12 @@ export function evaluatePrompt(
     return err({
       code: "PROMPT_VERSION_MISMATCH",
       message: `Report candidate '${report.candidatePromptVersion}' does not match draft '${draft.version}'`,
+    });
+  }
+  if (report.domainId !== "all_domains" && report.domainId !== draft.domainId) {
+    return err({
+      code: "DOMAIN_MISMATCH",
+      message: `Report domain '${report.domainId}' does not match draft domain '${draft.domainId}'`,
     });
   }
   const meetsThresholds =
