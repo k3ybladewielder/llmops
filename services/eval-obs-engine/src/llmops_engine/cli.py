@@ -13,6 +13,7 @@ from llmops_engine.effects.redteam import run_redteam_suite
 from llmops_engine.effects.simulator_io import SimConfig, generate_synthetic_bronze
 from llmops_engine.effects.train_guardrail_onnx import train_and_export_injection_onnx
 from llmops_engine.transformations.silver_pipeline import bronze_to_silver
+from llmops_engine.transformations.trace_analytics import extract_failure_hotspots
 
 
 def _default_data_dir() -> Path:
@@ -109,6 +110,24 @@ def cmd_redteam(data_dir: Path) -> int:
     return 0 if ok_gate else 2
 
 
+def cmd_trace_diagnostics(data_dir: Path, min_spans: int) -> int:
+    """Inspect multi-turn and tool-calling failure hotspots on Silver traces."""
+    silver_path = data_dir / "silver" / "traces.parquet"
+    scan_res = scan_parquet(silver_path, base_dir=data_dir)
+    if isinstance(scan_res, Err):
+        print(f"ERROR scan silver: {scan_res.error}")
+        return 1
+
+    hot_res = extract_failure_hotspots(scan_res.value, min_spans=min_spans)
+    if isinstance(hot_res, Err):
+        print(f"ERROR trace_analytics: {hot_res.error}")
+        return 1
+
+    top = hot_res.value.head(8).collect()
+    print(top)
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     """Entrypoint for llmops-engine CLI."""
     parser = argparse.ArgumentParser(prog="llmops-engine")
@@ -132,6 +151,10 @@ def main(argv: list[str] | None = None) -> int:
     p_rt = sub.add_parser("redteam", help="Run Red-Teaming suite and measure p99 latency")
     p_rt.add_argument("--data-dir", type=Path, default=_default_data_dir())
 
+    p_diag = sub.add_parser("trace-diagnostics", help="Rank multi-turn/tool failure hotspots")
+    p_diag.add_argument("--data-dir", type=Path, default=_default_data_dir())
+    p_diag.add_argument("--min-spans", type=int, default=50)
+
     args = parser.parse_args(argv)
     if args.command == "generate":
         return cmd_generate(args.data_dir, args.total_spans)
@@ -143,6 +166,8 @@ def main(argv: list[str] | None = None) -> int:
         return cmd_train_guardrail(args.data_dir)
     if args.command == "redteam":
         return cmd_redteam(args.data_dir)
+    if args.command == "trace-diagnostics":
+        return cmd_trace_diagnostics(args.data_dir, args.min_spans)
     return 1
 
 
