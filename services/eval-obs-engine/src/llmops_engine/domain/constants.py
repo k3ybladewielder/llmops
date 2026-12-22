@@ -4,7 +4,9 @@ from __future__ import annotations
 
 from typing import Final
 
-DOMAINS: Final[tuple[str, ...]] = (
+from llmops_engine.domain.types import DomainId
+
+DOMAINS: Final[tuple[DomainId, ...]] = (
     "refund_support",
     "credit_assistant",
     "merchant_ops",
